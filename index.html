@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <title>تجزئة PDF حسب اختيار الصفحات</title>
+  <style>
+    body { font-family: Arial; text-align: center; padding: 20px; background: #f9f9f9; }
+    input, button { padding: 10px; margin: 10px; font-size: 16px; }
+    #preview { display: flex; flex-wrap: wrap; gap: 15px; justify-content: center; }
+    .page-container {
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: 0.3s;
+      padding: 4px;
+      background: white;
+    }
+    .page-container.selected {
+      border-color: green;
+      box-shadow: 0 0 5px green;
+    }
+    .page-number {
+      font-size: 14px;
+      margin-top: 5px;
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>تحديد الصفحات من PDF وتجزئتها</h2>
+  <input type="file" id="pdf-upload" accept="application/pdf">
+  <div id="preview"></div>
+  <button onclick="extractSelectedPages()">تحميل الصفحات المحددة</button>
+  <p id="status"></p>
+
+  <!-- مكتبة PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.min.js"></script>
+  <!-- مكتبة pdf-lib -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+
+  <script>
+    let originalPdfBytes = null;
+    let selectedPages = new Set();
+
+    document.getElementById('pdf-upload').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const status = document.getElementById('status');
+      status.textContent = "جاري التحميل...";
+      const arrayBuffer = await file.arrayBuffer();
+      originalPdfBytes = arrayBuffer;
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const preview = document.getElementById('preview');
+      preview.innerHTML = '';
+      selectedPages.clear();
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 0.4 });
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: context, viewport }).promise;
+
+        const container = document.createElement('div');
+        container.classList.add('page-container');
+        container.title = صفحة ${pageNum};
+
+        container.addEventListener('click', () => {
+          if (selectedPages.has(pageNum - 1)) {
+            selectedPages.delete(pageNum - 1);
+            container.classList.remove('selected');
+          } else {
+            selectedPages.add(pageNum - 1);
+            container.classList.add('selected');
+          }
+        });
+
+        const numberLabel = document.createElement('div');
+        numberLabel.classList.add('page-number');
+        numberLabel.textContent = صفحة ${pageNum};
+
+        container.appendChild(canvas);
+        container.appendChild(numberLabel);
+        preview.appendChild(container);
+      }
+
+      status.textContent = تم تحميل ${pdf.numPages} صفحة. اختر ما تريد.;
+    });
+
+    async function extractSelectedPages() {
+      const status = document.getElementById('status');
+
+      if (!originalPdfBytes || selectedPages.size === 0) {
+        status.textContent = "يرجى رفع ملف وتحديد الصفحات.";
+        return;
+      }
+
+      status.textContent = "جارٍ إنشاء الملف...";
+
+      const originalPdf = await PDFLib.PDFDocument.load(originalPdfBytes);
+      const newPdf = await PDFLib.PDFDocument.create();
+      const sortedPages = Array.from(selectedPages).sort((a, b) => a - b);
+      const copiedPages = await newPdf.copyPages(originalPdf, sortedPages);
+      copiedPages.forEach(p => newPdf.addPage(p));
+
+      const newPdfBytes = await newPdf.save();
+      const blob = new Blob([newPdfBytes], { type: "application/pdf" });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = "صفحات_محددة.pdf";
+      link.click();
+
+      status.textContent = "تم تحميل الملف بنجاح!";
+    }
+  </script>
+
+</body>
+</html>
